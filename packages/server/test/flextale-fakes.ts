@@ -3,8 +3,8 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { TestContext } from 'node:test'
 import type { Engine } from '../src/engine.ts'
-import type { MapData } from '../src/mapstate.ts'
-import { encounterOf, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
+import { partyArea, type MapData } from '../src/mapstate.ts'
+import { encounterOf, type AreaRoll, type Encounter } from '../../../plugins/flextale/server/encounters.ts'
 import { FlextalePlugin } from '../../../plugins/flextale/server/index.ts'
 import { OsePlugin } from '../../../plugins/ose/server/index.ts'
 import { pyDict, type PyValue } from '../src/python.ts'
@@ -124,4 +124,9 @@ export function enter(engine: Engine, to = 'area-2'): Event[] {
 /** The FlexTale encounter state, `state.flextale.encounter`. */
 export function encounterState(engine: Engine): Encounter {
   return encounterOf(engine.state())!
+}
+
+/** The FlexTale roll of `areaId` on the active map, by default of the area of the party. */
+export function areaRoll(engine: Engine, areaId = partyArea(engine.state())): AreaRoll | undefined {
+  return encounterState(engine).rolls!.find((roll) => roll.map === engine.state().active_map && roll.area === areaId)
 }

@@ -20,7 +20,7 @@ import { pyDict, type PyValue } from '../src/python.ts'
 import { PLAYER, type CommandHandler, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Event, Token } from '../src/state.ts'
-import { DEFAULT_TABLES, encounterState, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
+import { areaRoll, DEFAULT_TABLES, enter, HOSTILE, MAP, writeTables } from './flextale-fakes.ts'
 import { copyOseTables, reopen, tempFolder, one, writeTable, type NewMember } from './fixtures.ts'
 
 type Ranges = [number, number, string][]
@@ -119,7 +119,7 @@ const card = (events: Event[], procedure: string) => events.find((e) => e.proced
 }
 const initiativeCards = (events: Event[]) => events.filter((e) => e.procedure === 'ose.initiative').map((e) => [e.outcome_label, e.rolls])
 const members = (engine: Engine) => engine.state().party.members
-const outcomes = (engine: Engine) => encounterState(engine).current!.outcomes
+const outcomes = (engine: Engine) => areaRoll(engine)!.outcomes
 
 function refused(type: new (...args: never[]) => Error, pattern: RegExp) {
   return (error: unknown) => error instanceof type && pattern.test(error.message)

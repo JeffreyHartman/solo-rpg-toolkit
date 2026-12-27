@@ -11,7 +11,7 @@ import { Registry, type Plugin } from '../src/registry.ts'
 import { ScriptedDice } from '../src/rng.ts'
 import type { Engine } from '../src/engine.ts'
 import type { Event } from '../src/state.ts'
-import { encounterState, enter, makeEngine } from './flextale-fakes.ts'
+import { areaRoll, encounterState, enter, makeEngine } from './flextale-fakes.ts'
 import { HAND_MADE_MAP, makeCampaign, reopen, tempFolder, testPlugin } from './fixtures.ts'
 
 function encounters(events: Event[]): Event[] {
@@ -28,7 +28,7 @@ test('on a map with no stocker flextale rolls nothing on entry rest or backtrack
   }
 
   assert.deepEqual(encounters(events), [])
-  assert.equal(encounterState(engine).current, null)
+  assert.deepEqual(encounterState(engine).rolls, [])
 })
 
 const TOWN = {
@@ -54,7 +54,7 @@ test('a map that the referee made with flextale as its stocker rolls flextale en
 
   assert.equal(rolled.length, 1)
   assert.equal(rolled[0]!.area, 'alley')
-  assert.equal(encounterState(engine).current!.table, 'quickstart/hallway-encounter-a')
+  assert.equal(areaRoll(engine)!.table, 'quickstart/hallway-encounter-a')
 })
 
 test('a map that the referee made gets the ruleset as its stocker so flextale rolls nothing on it', (t) => {
